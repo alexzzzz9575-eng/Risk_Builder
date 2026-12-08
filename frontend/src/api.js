@@ -64,6 +64,76 @@ export async function fetchRiskDetail(id) {
   return readJson(response, "Could not load that risk record.");
 }
 
+export async function fetchAssessments() {
+  const response = await fetch("/api/assessments");
+  return readJson(response, "Could not load risk assessments.");
+}
+
+export async function createAssessment(payload = {}) {
+  const response = await fetch("/api/assessments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return readJson(response, "Could not create that risk assessment.");
+}
+
+export async function updateAssessment(id, payload) {
+  const response = await fetch(`/api/assessments/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return readJson(response, "Could not update that risk assessment.");
+}
+
+export async function fetchMatrixLevels(id) {
+  const response = await fetch(`/api/matrices/${id}/levels`);
+  return readJson(response, "Could not load that risk matrix.");
+}
+
+export async function fetchRiskRecords(assessmentId) {
+  const response = await fetch(`/api/assessments/${assessmentId}/risk-records`);
+  return readJson(response, "Could not load risk records.");
+}
+
+export async function createRiskRecord(assessmentId, payload = {}) {
+  const response = await fetch(`/api/assessments/${assessmentId}/risk-records`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return readJson(response, "Could not create that risk record.");
+}
+
+export async function updateRiskRecord(id, payload) {
+  const response = await fetch(`/api/risk-records/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return readJson(response, "Could not save that risk record.");
+}
+
+export async function fetchMatrices() {
+  const response = await fetch("/api/matrices");
+  return readJson(response, "Could not load saved risk matrices.");
+}
+
+export async function saveMatrix(name) {
+  const response = await fetch("/api/matrices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  return readJson(response, "Could not save that risk matrix.");
+}
+
+export async function loadSavedMatrix(id) {
+  const response = await fetch(`/api/matrices/${id}/load`, { method: "POST" });
+  return readJson(response, "Could not load that risk matrix.");
+}
+
 export async function fetchScoreGroup(score, detectabilityId) {
   const params = new URLSearchParams({
     score: String(score),

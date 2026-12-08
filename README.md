@@ -15,6 +15,15 @@ The API keeps levels and computed records in memory. Restarting the server clear
 
 - Python 3.11 or newer
 - Node.js 18 or newer
+- PostgreSQL 14 or newer, for risk assessments
+
+The risk matrix itself stays in memory. Risk assessments are stored in PostgreSQL. Set `DATABASE_URL` if the default does not match the local server:
+
+```text
+postgresql+psycopg://postgres:postgres@127.0.0.1:5432/risk_builder
+```
+
+The service creates the `risk_builder` database and the `risk_assessments` table when it can reach the server.
 
 ## Run
 
@@ -49,7 +58,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:5174](http://localhost:5174). The page expects the API on port 8001.
+Open [http://localhost:5174](http://localhost:5174) for risk matrices. Risk assessments are at [http://localhost:5174/assessments](http://localhost:5174/assessments). Risk Builder is at [http://localhost:5174/builder](http://localhost:5174/builder). All three pages expect the API on port 8001.
 
 ## Tests
 
@@ -78,5 +87,21 @@ npm test
 | `POST` | `/api/sample` | Replace levels with the sample catalog |
 | `GET` | `/api/risks/{id}` | One risk with linked level names |
 | `GET` | `/api/score-groups` | Risks sharing a criticality score and detectability (`score`, `detectability_id`) |
+| `GET` | `/api/matrices` | Saved risk matrices, by name |
+| `POST` | `/api/matrices` | Save the computed matrix. The same name replaces that matrix and keeps its id |
+| `POST` | `/api/matrices/{id}/load` | Replace the working matrix with a saved one |
+| `GET` | `/api/assessments` | Risk assessments stored in PostgreSQL |
+| `POST` | `/api/assessments` | Create an assessment (`description`, optional `risk_matrix_id`) |
+| `PATCH` | `/api/assessments/{id}` | Update the description or risk matrix reference |
+| `GET` | `/api/matrices/{id}/levels` | Severity, occurrence, and detectability levels stored for a matrix |
+| `GET` | `/api/assessments/{id}/risk-records` | Risk records linked to an assessment |
+| `POST` | `/api/assessments/{id}/risk-records` | Create a risk record for an assessment |
+| `PATCH` | `/api/risk-records/{id}` | Update a risk record's name, description, or SOD levels |
 
 Changing a level's rank, or adding or deleting a level, clears computed criticalities and risks until the next compute.
+
+A saved matrix has an `id` (UUID) and a `name`. Each cell stores one severity, occurrence, and detectability combination and its score. The same scale is also stored as level records linked to that matrix. Saving a name that already exists, including a difference in letter case only, replaces that matrix's cells and keeps the same id. A level keeps its id when its kind and rank are still on the scale.
+
+An assessment has an `id` (UUID), a `description` string, and `risk_matrix_id`. The Risk Matrix column chooses that id from the saved matrices, or leaves it empty.
+
+A risk record belongs to one assessment. Its severity, occurrence, and detectability are levels from that assessment's matrix. Criticality is the severity rank times the occurrence rank. The risk score multiplies criticality by the detectability rank. Name, description, and the record id are stored with it.

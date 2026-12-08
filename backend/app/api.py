@@ -97,6 +97,30 @@ def read_state() -> MatrixState:
         return _snapshot()
 
 
+def export_matrix() -> tuple[list[Level], list[Risk]]:
+    """Return the computed matrix that can be stored as cells."""
+    with _lock:
+        if not _risks:
+            raise MatrixError("Compute the matrix before saving.")
+        return list(_levels.values()), list(_risks)
+
+
+def install_levels(rows: list[tuple[DimensionKind, int, str, str]]) -> MatrixState:
+    """Replace the working matrix with saved levels and recompute every cell."""
+    global _ids
+    with _lock:
+        _levels.clear()
+        _clear_computed()
+        _ids = itertools.count(1)
+        for kind, rank, name, description in rows:
+            level_id = next(_ids)
+            _levels[level_id] = Level(level_id, kind, rank, name, description)
+        criticalities, risks = compute(list(_levels.values()))
+        _criticalities[:] = criticalities
+        _risks[:] = risks
+        return _snapshot()
+
+
 def add_level(kind: DimensionKind, rank: int, name: str, description: str) -> MatrixState:
     global _ids
     cleaned_name, cleaned_description = normalize_text(name, description)
@@ -242,6 +266,9 @@ def root() -> dict[str, str]:
         "docs": "/docs",
         "state": "/api/state",
         "compute": "/api/compute",
+        "assessments": "/api/assessments",
+        "matrices": "/api/matrices",
+        "risk_records": "/api/assessments/{id}/risk-records",
     }
 
 

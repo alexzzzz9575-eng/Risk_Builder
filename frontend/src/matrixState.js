@@ -20,6 +20,7 @@ const KIND_ORDER = ["severity", "occurrence", "detectability"];
 
 export const NAME_MAX = 32;
 export const DESCRIPTION_MAX = 64;
+export const MATRIX_NAME_MAX = 80;
 
 export function sortLevels(levels) {
   return [...levels].sort((left, right) => left.rank - right.rank || left.id - right.id);

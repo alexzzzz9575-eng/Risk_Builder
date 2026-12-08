@@ -4,12 +4,16 @@ import {
   createLevel,
   deleteLevel,
   fetchHealth,
+  fetchMatrices,
   fetchRiskDetail,
   fetchScoreGroup,
   fetchState,
   loadSample,
+  loadSavedMatrix,
+  saveMatrix,
   updateLevel,
 } from "./api.js";
+import PageNav from "./PageNav.jsx";
 import {
   DIMENSIONS,
   blankDraft,
@@ -22,6 +26,7 @@ import {
   validateBandThresholds,
   DESCRIPTION_MAX,
   levelsOf,
+  MATRIX_NAME_MAX,
   missingDimensions,
   NAME_MAX,
   validateLevel,
@@ -56,6 +61,13 @@ export default function App() {
   const [recordDetail, setRecordDetail] = useState(null);
   const [recordError, setRecordError] = useState("");
   const [recordLoading, setRecordLoading] = useState(false);
+  const [matrixName, setMatrixName] = useState("");
+  const [savedMatrices, setSavedMatrices] = useState([]);
+  const [loadedMatrixId, setLoadedMatrixId] = useState("");
+
+  useEffect(() => {
+    document.title = "Risk Matrices";
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -74,6 +86,13 @@ export default function App() {
         if (!active) return;
         setOnline(false);
         setError("Cannot reach the risk matrix service. Start the FastAPI server on port 8001.");
+      });
+    fetchMatrices()
+      .then((rows) => {
+        if (active) setSavedMatrices(rows);
+      })
+      .catch(() => {
+        if (active) setSavedMatrices([]);
       });
     return () => {
       active = false;
@@ -173,6 +192,52 @@ export default function App() {
     setPendingSample(true);
   }
 
+  async function onSaveMatrix() {
+    const name = matrixName.trim();
+    if (!name) {
+      setError("Name is required.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const saved = await saveMatrix(name);
+      const rows = await fetchMatrices();
+      setSavedMatrices(rows);
+      setLoadedMatrixId(saved.id);
+      setMatrixName(saved.name);
+      setOnline(true);
+    } catch (caught) {
+      if (caught?.name === "TypeError") setOnline(false);
+      setError(failureMessage(caught, "Could not save that risk matrix."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onLoadMatrix(event) {
+    const matrixId = event.target.value;
+    setLoadedMatrixId(matrixId);
+    if (!matrixId) return;
+    setBusy(true);
+    setError("");
+    setPendingSample(false);
+    try {
+      const next = await loadSavedMatrix(matrixId);
+      setState(next);
+      setSelected(null);
+      setExpandedScores([]);
+      const chosen = savedMatrices.find((item) => item.id === matrixId);
+      if (chosen) setMatrixName(chosen.name);
+      setOnline(true);
+    } catch (caught) {
+      if (caught?.name === "TypeError") setOnline(false);
+      setError(failureMessage(caught, "Could not load that risk matrix."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const missing = missingDimensions(state.levels);
 
   useEffect(() => {
@@ -211,11 +276,12 @@ export default function App() {
   return (
     <main className="page">
       <header className="masthead">
+        <PageNav current="matrix" />
         <p className={online ? "status" : "status is-offline"}>
           <span className="dot" aria-hidden="true" />
           {online ? "Risk matrix service connected" : "Risk matrix service offline"}
         </p>
-        <h1>Risk Matrix</h1>
+        <h1>Risk Matrices</h1>
         <p className="lede">
           Set severity, occurrence, and detectability, then compute every combination. Risk is severity ×
           occurrence × detectability. Criticality collapses severity and occurrence.
@@ -273,10 +339,10 @@ export default function App() {
         )}
       </div>
 
-      <section className="stage" aria-label="Risk matrix">
+      <section className="stage" aria-label="Risk Matrix">
         <div className="stage-head">
           <div>
-            <h2>Risk matrix</h2>
+            <h2>Risk Matrix</h2>
             <p className="stage-note">
               {state.risks.length === 0
                 ? "Nothing computed yet."
@@ -297,6 +363,44 @@ export default function App() {
             </div>
           </div>
         </div>
+
+        <form
+          className="matrix-library"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSaveMatrix();
+          }}
+        >
+          <div className="field">
+            <label htmlFor="matrix-name">Name</label>
+            <input
+              id="matrix-name"
+              value={matrixName}
+              maxLength={MATRIX_NAME_MAX}
+              onChange={(event) => setMatrixName(event.target.value)}
+              disabled={busy}
+            />
+          </div>
+          <button type="submit" className="button primary" disabled={busy || state.risks.length === 0}>
+            Save
+          </button>
+          <div className="field">
+            <label htmlFor="saved-matrices">Saved</label>
+            <select
+              id="saved-matrices"
+              value={loadedMatrixId}
+              onChange={onLoadMatrix}
+              disabled={busy || savedMatrices.length === 0}
+            >
+              <option value="">Select a matrix</option>
+              {savedMatrices.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </form>
 
         <div className="stage-layout">
           <div className="matrix-panel">
@@ -667,7 +771,7 @@ function RiskTable({
   const grid = buildRiskGroups(levels, criticalities, risks);
   return (
     <>
-      <div className="matrix-scroll" tabIndex={0} aria-label="Risk matrix">
+      <div className="matrix-scroll" tabIndex={0} aria-label="Risk Matrix">
         <table className="matrix is-risk">
           <caption>
             Rows are criticality scores. Expand a score to see each severity and occurrence. Columns are
