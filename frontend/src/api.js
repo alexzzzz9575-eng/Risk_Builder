@@ -87,6 +87,12 @@ export async function updateAssessment(id, payload) {
   return readJson(response, "Could not update that risk assessment.");
 }
 
+export async function deleteAssessment(id) {
+  const response = await fetch(`/api/assessments/${id}`, { method: "DELETE" });
+  if (response.status === 204) return null;
+  return readJson(response, "Could not delete that risk assessment.");
+}
+
 export async function fetchMatrixLevels(id) {
   const response = await fetch(`/api/matrices/${id}/levels`);
   return readJson(response, "Could not load that risk matrix.");

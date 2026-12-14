@@ -955,6 +955,55 @@ button:focus-visible {
   min-width: 12rem;
 }
 
+.assessments-scroll {
+  overflow: visible;
+}
+
+.builder-actions {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.row-actions {
+  position: relative;
+  display: inline-block;
+}
+
+.actions-trigger {
+  width: auto;
+  padding: 8px 14px;
+}
+
+.actions-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  min-width: 9rem;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #1c1a17;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.actions-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #f0b2a8;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.actions-item:hover {
+  background: rgba(141, 52, 40, 0.28);
+}
+
 .builder-unlinked,
 .builder-empty {
   color: var(--muted);

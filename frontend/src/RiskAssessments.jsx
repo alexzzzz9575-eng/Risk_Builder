@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { createAssessment, fetchAssessments, fetchMatrices, updateAssessment } from "./api.js";
+import {
+  createAssessment,
+  deleteAssessment,
+  fetchAssessments,
+  fetchMatrices,
+  updateAssessment,
+} from "./api.js";
 import PageNav from "./PageNav.jsx";
 
 const DESCRIPTION_MAX = 2000;
@@ -14,6 +20,49 @@ function assessmentCount(count) {
   return `${count} risk assessments`;
 }
 
+function ActionsMenu({ row, open, disabled, onToggle, onClose, onDelete }) {
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function onPointerDown(event) {
+      if (!rootRef.current?.contains(event.target)) onClose();
+    }
+    function onKeyDown(event) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
+
+  return (
+    <div className="row-actions" ref={rootRef}>
+      <button
+        type="button"
+        className="button actions-trigger"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Actions for ${row.id}`}
+        disabled={disabled}
+        onClick={onToggle}
+      >
+        Actions
+      </button>
+      {open ? (
+        <div className="actions-menu" role="menu" aria-label={`Actions for ${row.id}`}>
+          <button type="button" className="actions-item" role="menuitem" onClick={onDelete}>
+            Delete
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function RiskAssessments() {
   const [rows, setRows] = useState([]);
   const [matrices, setMatrices] = useState([]);
@@ -22,6 +71,8 @@ export default function RiskAssessments() {
   const [online, setOnline] = useState(false);
   const [checked, setChecked] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+  const [openMenuId, setOpenMenuId] = useState(null);
   const [error, setError] = useState("");
   const [focusId, setFocusId] = useState(null);
   const focusRef = useRef(null);
@@ -91,6 +142,29 @@ export default function RiskAssessments() {
       setError(message);
     } finally {
       setSavingMatrixId(null);
+    }
+  }
+
+  async function onDelete(row) {
+    setOpenMenuId(null);
+    setDeletingId(row.id);
+    setError("");
+    try {
+      await deleteAssessment(row.id);
+      setRows((current) => current.filter((item) => item.id !== row.id));
+      setDrafts((current) => {
+        if (!(row.id in current)) return current;
+        const copy = { ...current };
+        delete copy[row.id];
+        return copy;
+      });
+      setOnline(true);
+    } catch (caught) {
+      const message = failureMessage(caught, "Could not delete that risk assessment.");
+      if (caught?.name === "TypeError" || message.includes("PostgreSQL")) setOnline(false);
+      setError(message);
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -165,19 +239,20 @@ export default function RiskAssessments() {
           </button>
         </div>
 
-        <div className="builder-scroll">
+        <div className="builder-scroll assessments-scroll">
           <table className="builder-table">
             <thead>
               <tr>
                 <th scope="col">ID</th>
                 <th scope="col">Description</th>
                 <th scope="col">Risk Matrix</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td className="builder-empty" colSpan={3}>
+                  <td className="builder-empty" colSpan={4}>
                     No risk assessments yet.
                   </td>
                 </tr>
@@ -215,6 +290,16 @@ export default function RiskAssessments() {
                           <option value={row.risk_matrix_id}>{row.risk_matrix_id}</option>
                         ) : null}
                       </select>
+                    </td>
+                    <td className="builder-actions">
+                      <ActionsMenu
+                        row={row}
+                        open={openMenuId === row.id}
+                        disabled={deletingId === row.id}
+                        onToggle={() => setOpenMenuId((current) => (current === row.id ? null : row.id))}
+                        onClose={() => setOpenMenuId((current) => (current === row.id ? null : current))}
+                        onDelete={() => onDelete(row)}
+                      />
                     </td>
                   </tr>
                 ))

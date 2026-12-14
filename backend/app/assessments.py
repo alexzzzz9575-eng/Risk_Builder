@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -98,5 +98,17 @@ def update_assessment(assessment_id: uuid.UUID, payload: AssessmentUpdate) -> As
         session.flush()
         session.refresh(row)
         return AssessmentRecord.model_validate(row)
+
+    return _run(work)
+
+
+@router.delete("/api/assessments/{assessment_id}", status_code=204)
+def delete_assessment(assessment_id: uuid.UUID) -> Response:
+    def work(session):
+        row = session.get(RiskAssessment, assessment_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Risk assessment not found.")
+        session.delete(row)
+        return Response(status_code=204)
 
     return _run(work)

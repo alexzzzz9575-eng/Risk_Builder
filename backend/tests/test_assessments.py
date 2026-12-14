@@ -76,6 +76,26 @@ def test_create_list_and_update_assessment(database):
 def test_missing_assessment_is_not_found(database):
     missing = client.patch(f"/api/assessments/{uuid.uuid4()}", json={"description": "Gone"})
     assert missing.status_code == 404
+    assert client.delete(f"/api/assessments/{uuid.uuid4()}").status_code == 404
+
+
+def test_delete_assessment_removes_the_record_and_its_risks(database):
+    created = client.post("/api/assessments", json={"description": "Packaging line jam"})
+    assert created.status_code == 201
+    assessment_id = created.json()["id"]
+    database.append(uuid.UUID(assessment_id))
+
+    record = client.post(f"/api/assessments/{assessment_id}/risk-records", json={})
+    assert record.status_code == 201
+
+    deleted = client.delete(f"/api/assessments/{assessment_id}")
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+
+    listed = client.get("/api/assessments")
+    assert listed.status_code == 200
+    assert assessment_id not in {item["id"] for item in listed.json()}
+    assert client.get(f"/api/assessments/{assessment_id}/risk-records").status_code == 404
 
 
 def test_description_has_a_length_limit(database):
