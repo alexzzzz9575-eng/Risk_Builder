@@ -60,6 +60,43 @@ npm run dev
 
 Open [http://localhost:5174](http://localhost:5174) for risk matrices. Risk assessments are at [http://localhost:5174/assessments](http://localhost:5174/assessments). Risk Builder is at [http://localhost:5174/builder](http://localhost:5174/builder). All three pages expect the API on port 8001.
 
+## Agent
+
+`agent/` asks a local [Ollama](https://ollama.com) model what to do, then carries out those instructions through an MCP server. The server calls this application's API. It can create severity, occurrence, and detectability levels, compute and save the working matrix, create a risk assessment, and assign a saved matrix to that assessment.
+
+The API on port 8001 and Ollama both need to be running. The model must support tool calling. `llama3.2` is the default.
+
+Install the agent dependencies into the backend virtual environment, from the repository root:
+
+```powershell
+.\backend\.venv\Scripts\python -m pip install -r agent\requirements.txt
+```
+
+Serve the tools over MCP on standard input and output:
+
+```powershell
+.\backend\.venv\Scripts\python -m agent mcp
+```
+
+An MCP client should launch that command with the repository root as its working directory. `RISK_BUILDER_URL` overrides the API address, which otherwise is `http://127.0.0.1:8001`.
+
+Ask the model to carry out one instruction:
+
+```powershell
+$env:OLLAMA_MODEL = "llama3.2"
+.\backend\.venv\Scripts\python -m agent run "Create one severity, occurrence, and detectability level, compute the matrix, save it as Line trial, and assign it to a new assessment for a packaging line jam."
+```
+
+`OLLAMA_URL` defaults to `http://127.0.0.1:11434`. Each tool call is printed to standard error. The model's summary is printed to standard output.
+
+The chat page listens on port 5176, separate from the Risk Builder UI:
+
+```powershell
+.\backend\.venv\Scripts\python -m agent chat
+```
+
+Open [http://127.0.0.1:5176](http://127.0.0.1:5176). Each instruction is sent to the local model, which calls the API through MCP. Earlier messages in the page are included so a follow-up can refer to the last result. `AGENT_CHAT_PORT` changes the port.
+
 ## Tests
 
 Backend, from `backend/`:

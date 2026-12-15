@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Risk Agent</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,640&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/chat.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="masthead">
+        <nav class="page-nav" aria-label="Pages">
+          <a data-app="/" href="http://127.0.0.1:5174/">Risk Matrices</a>
+          <a data-app="/assessments" href="http://127.0.0.1:5174/assessments">Risk Assessments</a>
+          <a data-app="/builder" href="http://127.0.0.1:5174/builder">Risk Builder</a>
+          <a href="/" class="is-active" aria-current="page">Agent</a>
+        </nav>
+        <p class="status" id="status">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="status-text">Connecting to the agent…</span>
+        </p>
+        <h1>Risk Agent</h1>
+        <p class="lede">
+          Tell the agent what to change. It creates severity, occurrence, and detectability levels, computes and
+          saves a matrix, and assigns that matrix to a risk assessment.
+        </p>
+      </header>
+
+      <p class="banner" id="banner" role="alert" hidden></p>
+
+      <div class="transcript" id="transcript" role="log" aria-live="polite">
+        <p class="empty" id="empty">No instructions yet. Ask for a matrix, then an assessment that uses it.</p>
+      </div>
+
+      <form class="composer" id="composer">
+        <label class="visually-hidden" for="instruction">Instruction</label>
+        <textarea
+          id="instruction"
+          name="instruction"
+          placeholder="Create a severity, occurrence, and detectability level, compute the matrix, and save it."
+          required
+        ></textarea>
+        <button type="submit" id="send">Send</button>
+      </form>
+    </main>
+    <style>
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+    </style>
+    <script>
+      const appOrigin = `${location.protocol}//${location.hostname}:5174`;
+      document.querySelectorAll("[data-app]").forEach((link) => {
+        link.href = `${appOrigin}${link.dataset.app}`;
+      });
+
+      const transcript = document.querySelector("#transcript");
+      const empty = document.querySelector("#empty");
+      const form = document.querySelector("#composer");
+      const field = document.querySelector("#instruction");
+      const send = document.querySelector("#send");
+      const banner = document.querySelector("#banner");
+      const status = document.querySelector("#status");
+      const statusText = document.querySelector("#status-text");
+      const STORAGE_KEY = "risk-agent-session";
+      const SESSION_MS = 24 * 60 * 60 * 1000;
+      const turns = [];
+      let busy = false;
+
+      restoreSession();
+
+      field.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          form.requestSubmit();
+        }
+      });
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const message = field.value.trim();
+        if (!message || busy) return;
+        banner.hidden = true;
+        busy = true;
+        send.disabled = true;
+        field.disabled = true;
+        status.classList.add("is-busy");
+        statusText.textContent = "The agent is working…";
+        append("user", message);
+        turns.push({ role: "user", content: message });
+        persistSession();
+        field.value = "";
+        try {
+          const response = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message, history: modelHistory() }),
+          });
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            throw new Error(body.detail || "The agent could not finish that instruction.");
+          }
+          const reply = body.reply || "The agent finished without a reply.";
+          const steps = Array.isArray(body.steps) ? body.steps : [];
+          turns.push({ role: "assistant", content: reply, steps });
+          persistSession();
+          append("assistant", reply, steps);
+        } catch (error) {
+          banner.hidden = false;
+          banner.textContent = error.message;
+        } finally {
+          busy = false;
+          send.disabled = false;
+          field.disabled = false;
+          status.classList.remove("is-busy");
+          statusText.textContent = status.dataset.ready || "Ready for the next instruction";
+          field.focus();
+        }
+      });
+
+      function restoreSession() {
+        const saved = readSession();
+        if (!saved.length) return;
+        for (const turn of saved) {
+          turns.push(turn);
+          append(turn.role, turn.content, turn.steps, false);
+        }
+        const last = transcript.lastElementChild;
+        if (last) last.scrollIntoView({ block: "nearest" });
+      }
+
+      function readSession() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return [];
+          const saved = JSON.parse(raw);
+          if (!saved || typeof saved.expiresAt !== "number" || saved.expiresAt <= Date.now()) {
+            localStorage.removeItem(STORAGE_KEY);
+            return [];
+          }
+          if (!Array.isArray(saved.turns)) return [];
+          return saved.turns.map(normalizeTurn).filter(Boolean);
+        } catch {
+          return [];
+        }
+      }
+
+      function persistSession() {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ expiresAt: Date.now() + SESSION_MS, turns }),
+          );
+        } catch {
+          // The conversation still works when storage is full or blocked.
+        }
+      }
+
+      function modelHistory() {
+        const pairs = [];
+        let index = 0;
+        while (index < turns.length) {
+          const turn = turns[index];
+          const next = turns[index + 1];
+          if (turn.role === "user" && next && next.role === "assistant") {
+            pairs.push({ role: "user", content: turn.content });
+            pairs.push({ role: "assistant", content: next.content });
+            index += 2;
+          } else {
+            index += 1;
+          }
+        }
+        return pairs;
+      }
+
+      function normalizeTurn(turn) {
+        if (!turn || (turn.role !== "user" && turn.role !== "assistant")) return null;
+        if (typeof turn.content !== "string" || !turn.content.trim()) return null;
+        const normalized = { role: turn.role, content: turn.content };
+        if (turn.role === "assistant" && Array.isArray(turn.steps)) {
+          normalized.steps = turn.steps.filter((step) => step && typeof step.tool === "string");
+        }
+        return normalized;
+      }
+
+      function append(role, text, steps, scroll = true) {
+        if (empty.isConnected) empty.remove();
+        const item = document.createElement("article");
+        item.className = `bubble ${role}`;
+        const who = document.createElement("span");
+        who.className = "who";
+        who.textContent = role === "user" ? "You" : "Agent";
+        const body = document.createElement("div");
+        body.textContent = text;
+        item.append(who, body);
+        if (steps && steps.length) {
+          const list = document.createElement("div");
+          list.className = "steps";
+          const label = document.createElement("p");
+          label.textContent = steps.length === 1 ? "1 backend call" : `${steps.length} backend calls`;
+          list.append(label);
+          for (const step of steps) {
+            const details = document.createElement("details");
+            details.className = "step";
+            const summary = document.createElement("summary");
+            summary.textContent = stepLabel(step);
+            const pre = document.createElement("pre");
+            pre.textContent = step.result || "";
+            details.append(summary, pre);
+            list.append(details);
+          }
+          item.append(list);
+        }
+        transcript.append(item);
+        if (scroll) item.scrollIntoView({ block: "nearest" });
+      }
+
+      function stepLabel(step) {
+        const args = step.arguments || {};
+        const parts = [step.tool];
+        if (args.kind) parts.push(args.kind);
+        if (args.rank !== undefined && args.rank !== null) parts.push(String(args.rank));
+        if (args.name) parts.push(args.name);
+        if (args.description) parts.push(args.description);
+        return parts.join(" · ");
+      }
+
+      fetch("/api/status")
+        .then((response) => response.json())
+        .then((body) => {
+          const ready = `${body.model} is ready`;
+          status.dataset.ready = ready;
+          if (!busy) statusText.textContent = ready;
+        })
+        .catch(() => {
+          status.dataset.ready = "Ready for the next instruction";
+        });
+    </script>
+  </body>
+</html>
